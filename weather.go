@@ -100,7 +100,13 @@ func getWeather(zip string) (string, error) {
 }
 
 func getJSON(url string, out any) error {
-	resp, err := httpClient.Get(url)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	// Yahoo rejects Go's default User-Agent with 429.
+	req.Header.Set("User-Agent", "discord-bot/1.0")
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}

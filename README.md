@@ -7,8 +7,11 @@ Personal Discord Bot built in Golang
 | `g!weather <zip>` | City, current temp, conditions, today's high/low |
 | `g!dig <domain>` | A records for a domain, like `dig +short` |
 | `g!whois <domain>` | Registrar and key dates from WHOIS |
+| `g!stock <ticker>` | Latest price, change and day range for a US stock or ETF |
 
 Weather uses [Zippopotam.us](https://zippopotam.us) and [Open-Meteo](https://open-meteo.com). No API keys needed.
+
+Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and need no API key. The API may change or block the bot without notice.
 
 ## Discord setup
 1. Create an app at https://discord.com/developers/applications.
