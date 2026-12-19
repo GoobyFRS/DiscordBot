@@ -44,6 +44,7 @@ var commands = map[string]func(args []string) string{
 	"weather": weatherCommand,
 	"dig":     digCommand,
 	"whois":   whoisCommand,
+	"stock":   stockCommand,
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command.
