@@ -42,6 +42,7 @@ func loadConfig(path string) (Config, error) {
 var commands = map[string]func(args []string) string{
 	"ping":    func([]string) string { return "pong!" },
 	"weather": weatherCommand,
+	"dig":     digCommand,
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command.
