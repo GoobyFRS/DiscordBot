@@ -6,6 +6,7 @@ Personal Discord Bot built in Golang
 | `g!ping` | `pong!` |
 | `g!weather <zip>` | City, current temp, conditions, today's high/low |
 | `g!dig <domain>` | A records for a domain, like `dig +short` |
+| `g!whois <domain>` | Registrar and key dates from WHOIS |
 
 Weather uses [Zippopotam.us](https://zippopotam.us) and [Open-Meteo](https://open-meteo.com). No API keys needed.
 

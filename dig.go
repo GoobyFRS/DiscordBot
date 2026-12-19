@@ -23,11 +23,8 @@ var (
 )
 
 func digCommand(args []string) string {
-	if len(args) != 1 {
-		return "Please provide a domain name, e.g. `dig example.com`."
-	}
-	name := strings.ToLower(strings.TrimSuffix(args[0], "."))
-	if !validDomain(name) {
+	name, ok := parseDomain(args)
+	if !ok {
 		return "Please provide a domain name, e.g. `dig example.com`."
 	}
 
@@ -55,6 +52,15 @@ func digCommand(args []string) string {
 		lines = append(lines, ip.String())
 	}
 	return fmt.Sprintf("**%s**\n```\n%s\n```", name, strings.Join(lines, "\n"))
+}
+
+// parseDomain returns the normalized name from a single argument, or false.
+func parseDomain(args []string) (string, bool) {
+	if len(args) != 1 {
+		return "", false
+	}
+	name := strings.ToLower(strings.TrimSuffix(args[0], "."))
+	return name, validDomain(name)
 }
 
 // validDomain expects a lowercase name without a trailing dot.
