@@ -1,0 +1,74 @@
+name: nonprod-deploy
+
+# Manual only. Never add a pull_request trigger: this repo is public, and
+# that would let forks run code on the self-hosted runner.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nonprod-deploy
+
+jobs:
+  # Built on a GitHub-hosted runner because the VM only has 1 GB RAM.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -ldflags="-s -w" -o discordbot .
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: discordbot
+          path: |
+            discordbot
+            discordbot.service
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: [self-hosted, linux, x64, nonprod]
+    environment: nonprod
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: discordbot
+          path: release
+      - name: Check first-time setup
+        run: |
+          if ! sudo test -f /opt/discordbot/config.yaml; then
+            echo "::error::/opt/discordbot/config.yaml is missing. Do the first-time deploy in the README."
+            exit 1
+          fi
+      - name: Install and restart
+        run: |
+          sudo install -m 755 release/discordbot /opt/discordbot/discordbot
+          sudo install -m 644 release/discordbot.service /etc/systemd/system/discordbot.service
+          if command -v restorecon >/dev/null; then
+            sudo restorecon -R /opt/discordbot /etc/systemd/system/discordbot.service
+          fi
+          sudo systemctl daemon-reload
+          sudo systemctl enable discordbot
+          sudo systemctl restart discordbot
+      - name: Check bot stays up
+        run: |
+          sleep 8
+          if ! systemctl is-active discordbot; then
+            sudo journalctl -u discordbot -n 20 --no-pager
+            exit 1
+          fi

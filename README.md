@@ -47,5 +47,14 @@ sudo systemctl enable --now discordbot
 ```
 Logs: `journalctl -u discordbot -f`
 
+## Deploy with GitHub Actions
+The `nonprod-deploy` workflow builds, tests, installs, and restarts the bot. It never touches `config.yaml`.
+
+1. Do the manual deploy above once, so the VM has the `discordbot` user and `config.yaml`.
+2. Install a runner **on the VM** (repo **Settings > Actions > Runners**, Linux x64) with the extra label `nonprod`. Its user needs passwordless sudo.
+3. Run it from **Actions > nonprod-deploy > Run workflow**.
+
+This repo is public, so under **Settings > Actions > General** require approval for all external contributors. Otherwise a fork's pull request could run code on the VM.
+
 ## Add a command
 Add an entry to the `commands` map in `main.go`.
