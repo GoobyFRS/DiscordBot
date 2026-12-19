@@ -1,0 +1,14 @@
+[Unit]
+Description=Discord Bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=discordbot
+WorkingDirectory=/opt/discordbot
+ExecStart=/opt/discordbot/discordbot
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
