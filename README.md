@@ -29,27 +29,19 @@ Set the token, command prefix, and allowed channels there. Restart the bot after
 go run .
 ```
 
-## Deploy to Oracle Cloud (VM.Standard.E2.1.Micro)
-Build on your own machine; the VM only has 1 GB RAM. No inbound ports are needed.
+## Install as service
+Runs as `matt` from `/home/matt/GitHub/DiscordBot`.
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o discordbot .
-scp discordbot config.yaml discordbot.service USER@VM_IP:/tmp/
-```
-`USER` is `opc` on Oracle Linux, `ubuntu` on Ubuntu.
-
-On the VM:
-```sh
-sudo useradd --system --shell /sbin/nologin discordbot
-sudo mkdir -p /opt/discordbot
-sudo install -m 755 /tmp/discordbot /opt/discordbot/
-sudo install -m 600 -o discordbot /tmp/config.yaml /opt/discordbot/
-sudo install -m 644 /tmp/discordbot.service /etc/systemd/system/
-sudo restorecon -R /opt/discordbot /etc/systemd/system/discordbot.service 2>/dev/null
-rm /tmp/discordbot /tmp/config.yaml /tmp/discordbot.service
+cd /home/matt/GitHub/DiscordBot
+cp config.example.yaml config.yaml   # then edit
+go build -o discordbot .
+sudo cp discordbot.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now discordbot
 ```
+Update: `git pull && go build -o discordbot . && sudo systemctl restart discordbot`
+
 Logs: `journalctl -u discordbot -f`
 
 ## Add a command

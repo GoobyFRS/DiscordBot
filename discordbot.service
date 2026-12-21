@@ -4,9 +4,9 @@ Wants=network-online.target
 After=network-online.target
 
 [Service]
-User=discordbot
-WorkingDirectory=/opt/discordbot
-ExecStart=/opt/discordbot/discordbot
+User=matt
+WorkingDirectory=/home/matt/GitHub/DiscordBot
+ExecStart=/home/matt/GitHub/DiscordBot/discordbot
 Restart=always
 RestartSec=10
 
