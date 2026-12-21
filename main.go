@@ -3,12 +3,15 @@ package main
 import (
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"slices"
 	"strings"
 	"syscall"
+	"time"
+	_ "time/tzdata" // so timezone works on hosts without system tzdata
 
 	"github.com/bwmarrin/discordgo"
 	"gopkg.in/yaml.v3"
@@ -18,10 +21,23 @@ type Config struct {
 	Token      string   `yaml:"token"`
 	Prefix     string   `yaml:"prefix"`
 	ChannelIDs []string `yaml:"channel_ids"`
+	Timezone   string   `yaml:"timezone"`
+	// UserCommandsPerSecond caps commands per user in any one second. 0 = no limit.
+	UserCommandsPerSecond int `yaml:"user_commands_per_second"`
+	// MaxRemindersPerUser caps pending reminders per user. 0 = no limit.
+	MaxRemindersPerUser int `yaml:"max_reminders_per_user"`
+}
+
+// location returns the configured timezone, or the system's local zone if unset.
+func (c Config) location() (*time.Location, error) {
+	if c.Timezone == "" {
+		return time.Local, nil
+	}
+	return time.LoadLocation(c.Timezone)
 }
 
 func loadConfig(path string) (Config, error) {
-	cfg := Config{Prefix: "g!"}
+	cfg := Config{Prefix: "g!", UserCommandsPerSecond: 2, MaxRemindersPerUser: 10}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg, err
@@ -35,43 +51,74 @@ func loadConfig(path string) (Config, error) {
 	if cfg.Prefix == "" {
 		return cfg, errors.New("prefix must not be empty")
 	}
+	if cfg.UserCommandsPerSecond < 0 {
+		return cfg, errors.New("user_commands_per_second must not be negative")
+	}
+	if cfg.MaxRemindersPerUser < 0 {
+		return cfg, errors.New("max_reminders_per_user must not be negative")
+	}
+	if _, err := cfg.location(); err != nil {
+		return cfg, fmt.Errorf("timezone: %w", err)
+	}
 	return cfg, nil
 }
 
-// commands maps a command name to its handler. Add new commands here.
-var commands = map[string]func(args []string) string{
-	"ping":    func([]string) string { return "pong!" },
-	"weather": weatherCommand,
-	"dig":     digCommand,
-	"whois":   whoisCommand,
-	"stock":   stockCommand,
+// cmdContext describes the message a command came from.
+type cmdContext struct {
+	ChannelID string
+	AuthorID  string
+	Location  *time.Location
+	// RawArgs is the message text after the command name, whitespace intact.
+	RawArgs string
 }
 
-// respond returns the reply for a message, or "" if it isn't a known command.
+type handler func(ctx cmdContext, args []string) string
+
+// argsOnly adapts a command that needs only its arguments.
+func argsOnly(f func(args []string) string) handler {
+	return func(_ cmdContext, args []string) string { return f(args) }
+}
+
+// commands maps a command name to its handler. Add new commands here.
+var commands = map[string]handler{
+	"ping":    argsOnly(func([]string) string { return "pong!" }),
+	"weather": argsOnly(weatherCommand),
+	"dig":     argsOnly(digCommand),
+	"whois":   argsOnly(whoisCommand),
+	"stock":   argsOnly(stockCommand),
+	"remind":  remindCommand,
+}
+
+// respond returns the reply for a message, or "" if it isn't a known command
+// or the author is over the rate limit (a nil limiter allows everything).
 // The prefix is case-insensitive because phones capitalize the first letter.
-func respond(prefix, content string) string {
+func respond(prefix, content string, ctx cmdContext, limiter *rateLimiter) string {
 	if len(content) < len(prefix) || !strings.EqualFold(content[:len(prefix)], prefix) {
 		return ""
 	}
-	fields := strings.Fields(content[len(prefix):])
-	if len(fields) == 0 {
-		return ""
-	}
-	handler, ok := commands[strings.ToLower(fields[0])]
+	name, rest := cutField(content[len(prefix):])
+	cmd, ok := commands[strings.ToLower(name)]
 	if !ok {
 		return ""
 	}
-	return handler(fields[1:])
+	// Over the limit: stay silent, since replying would add to the spam.
+	if !limiter.allow(ctx.AuthorID) {
+		return ""
+	}
+	ctx.RawArgs = rest
+	return cmd(ctx, strings.Fields(rest))
 }
 
 func main() {
 	configPath := flag.String("config", "config.yaml", "path to config file")
+	remindersPath := flag.String("reminders", "reminders.json", "path to saved reminders")
 	flag.Parse()
 
 	cfg, err := loadConfig(*configPath)
 	if err != nil {
 		log.Fatalf("loading config: %v", err)
 	}
+	loc, _ := cfg.location() // validated by loadConfig
 
 	session, err := discordgo.New("Bot " + cfg.Token)
 	if err != nil {
@@ -81,6 +128,20 @@ func main() {
 		discordgo.IntentsDirectMessages |
 		discordgo.IntentMessageContent
 
+	// Reminders ping only the user who set them. Sending uses REST, so it works before Open.
+	reminders, err = openReminders(*remindersPath, cfg.MaxRemindersPerUser, func(r reminder) error {
+		_, err := session.ChannelMessageSendComplex(r.ChannelID, &discordgo.MessageSend{
+			Content:         reminderMessage(r),
+			AllowedMentions: &discordgo.MessageAllowedMentions{Users: []string{r.UserID}},
+		})
+		return err
+	})
+	if err != nil {
+		log.Fatalf("loading reminders: %v", err)
+	}
+	defer reminders.stop()
+
+	limiter := newRateLimiter(cfg.UserCommandsPerSecond, time.Second)
 	session.AddHandler(func(s *discordgo.Session, m *discordgo.MessageCreate) {
 		if m.Author == nil || m.Author.Bot {
 			return
@@ -88,8 +149,14 @@ func main() {
 		if len(cfg.ChannelIDs) > 0 && !slices.Contains(cfg.ChannelIDs, m.ChannelID) {
 			return
 		}
-		if reply := respond(cfg.Prefix, m.Content); reply != "" {
-			if _, err := s.ChannelMessageSend(m.ChannelID, reply); err != nil {
+		ctx := cmdContext{ChannelID: m.ChannelID, AuthorID: m.Author.ID, Location: loc}
+		if reply := respond(cfg.Prefix, m.Content, ctx, limiter); reply != "" {
+			// Replies never ping anyone, even if they echo user text.
+			_, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{
+				Content:         reply,
+				AllowedMentions: &discordgo.MessageAllowedMentions{},
+			})
+			if err != nil {
 				log.Printf("sending reply: %v", err)
 			}
 		}
@@ -99,6 +166,7 @@ func main() {
 		log.Fatalf("connecting to Discord: %v", err)
 	}
 	defer session.Close()
+
 	log.Printf("bot running, prefix %q", cfg.Prefix)
 
 	stop := make(chan os.Signal, 1)

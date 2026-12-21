@@ -10,3 +10,12 @@ prefix: "g!"
 # Channels the bot responds in. Empty = all channels.
 # Example: channel_ids: ["123456789012345678", "234567890123456789"]
 channel_ids: []
+
+# IANA timezone for g!remind times, e.g. "America/Los_Angeles". Empty = system zone.
+timezone: ""
+
+# Most commands one user can run in any one second. Extra commands are ignored. 0 = no limit.
+user_commands_per_second: 2
+
+# Most pending g!remind reminders per user. 0 = no limit.
+max_reminders_per_user: 10

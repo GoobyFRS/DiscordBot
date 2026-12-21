@@ -36,3 +36,6 @@ go.work.sum
 # Bot config (contains token) and binary
 /config.yaml
 /discordbot
+
+# Saved reminders
+/reminders.json
