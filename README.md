@@ -8,8 +8,13 @@ Personal Discord Bot built in Golang
 | `g!dig <domain>` | A records for a domain, like `dig +short` |
 | `g!whois <domain>` | Registrar and key dates from WHOIS |
 | `g!stock <ticker>` | Latest price, change and day range for a US stock or ETF |
+| `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
 Weather uses [Zippopotam.us](https://zippopotam.us) and [Open-Meteo](https://open-meteo.com). No API keys needed.
+
+Reminder times use the `timezone` from config (system zone if unset). Reminders are saved to `reminders.json` in the working directory, so they survive restarts; any that came due while the bot was down are sent when it starts. Each user can have up to `max_reminders_per_user` (default 10) pending.
+
+Each user can run up to `user_commands_per_second` commands (default 2) in any one second; the bot ignores the rest without replying.
 
 Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and need no API key. The API may change or block the bot without notice.
 
@@ -45,4 +50,4 @@ Update: `git pull && go build -o discordbot . && sudo systemctl restart discordb
 Logs: `journalctl -u discordbot -f`
 
 ## Add a command
-Add an entry to the `commands` map in `main.go`.
+Add an entry to the `commands` map in `main.go`. Wrap handlers that only need their arguments in `argsOnly`; take a `cmdContext` to get the channel, author or timezone.
