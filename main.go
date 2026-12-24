@@ -26,6 +26,8 @@ type Config struct {
 	UserCommandsPerSecond int `yaml:"user_commands_per_second"`
 	// MaxRemindersPerUser caps pending reminders per user. 0 = no limit.
 	MaxRemindersPerUser int `yaml:"max_reminders_per_user"`
+	// MaxCoinflips is the most flips one g!coinflip can run (1-100).
+	MaxCoinflips int `yaml:"max_coinflips"`
 }
 
 // location returns the configured timezone, or the system's local zone if unset.
@@ -37,7 +39,7 @@ func (c Config) location() (*time.Location, error) {
 }
 
 func loadConfig(path string) (Config, error) {
-	cfg := Config{Prefix: "g!", UserCommandsPerSecond: 2, MaxRemindersPerUser: 10}
+	cfg := Config{Prefix: "g!", UserCommandsPerSecond: 2, MaxRemindersPerUser: 10, MaxCoinflips: defaultMaxCoinflips}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg, err
@@ -57,6 +59,9 @@ func loadConfig(path string) (Config, error) {
 	if cfg.MaxRemindersPerUser < 0 {
 		return cfg, errors.New("max_reminders_per_user must not be negative")
 	}
+	if cfg.MaxCoinflips < 1 || cfg.MaxCoinflips > hardMaxCoinflips {
+		return cfg, fmt.Errorf("max_coinflips must be between 1 and %d", hardMaxCoinflips)
+	}
 	if _, err := cfg.location(); err != nil {
 		return cfg, fmt.Errorf("timezone: %w", err)
 	}
@@ -68,6 +73,8 @@ type cmdContext struct {
 	ChannelID string
 	AuthorID  string
 	Location  *time.Location
+	// MaxCoinflips is the configured g!coinflip limit; 0 means the default.
+	MaxCoinflips int
 	// RawArgs is the message text after the command name, whitespace intact.
 	RawArgs string
 }
@@ -81,13 +88,14 @@ func argsOnly(f func(args []string) string) handler {
 
 // commands maps a command name to its handler. Add new commands here.
 var commands = map[string]handler{
-	"ping":    argsOnly(func([]string) string { return "pong!" }),
-	"weather": argsOnly(weatherCommand),
-	"dig":     argsOnly(digCommand),
-	"digv6":   argsOnly(digv6Command),
-	"whois":   argsOnly(whoisCommand),
-	"stock":   argsOnly(stockCommand),
-	"remind":  remindCommand,
+	"ping":     argsOnly(func([]string) string { return "pong!" }),
+	"weather":  argsOnly(weatherCommand),
+	"dig":      argsOnly(digCommand),
+	"digv6":    argsOnly(digv6Command),
+	"whois":    argsOnly(whoisCommand),
+	"stock":    argsOnly(stockCommand),
+	"remind":   remindCommand,
+	"coinflip": coinflipCommand,
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command
@@ -150,7 +158,7 @@ func main() {
 		if len(cfg.ChannelIDs) > 0 && !slices.Contains(cfg.ChannelIDs, m.ChannelID) {
 			return
 		}
-		ctx := cmdContext{ChannelID: m.ChannelID, AuthorID: m.Author.ID, Location: loc}
+		ctx := cmdContext{ChannelID: m.ChannelID, AuthorID: m.Author.ID, Location: loc, MaxCoinflips: cfg.MaxCoinflips}
 		if reply := respond(cfg.Prefix, m.Content, ctx, limiter); reply != "" {
 			// Replies never ping anyone, even if they echo user text.
 			_, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{
