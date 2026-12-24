@@ -71,8 +71,10 @@ func loadConfig(path string) (Config, error) {
 // cmdContext describes the message a command came from.
 type cmdContext struct {
 	ChannelID string
-	AuthorID  string
-	Location  *time.Location
+	// Prefix is the configured command prefix.
+	Prefix   string
+	AuthorID string
+	Location *time.Location
 	// MaxCoinflips is the configured g!coinflip limit; 0 means the default.
 	MaxCoinflips int
 	// RawArgs is the message text after the command name, whitespace intact.
@@ -96,6 +98,7 @@ var commands = map[string]handler{
 	"stock":    argsOnly(stockCommand),
 	"remind":   remindCommand,
 	"coinflip": coinflipCommand,
+	"help":     helpCommand,
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command
@@ -115,6 +118,7 @@ func respond(prefix, content string, ctx cmdContext, limiter *rateLimiter) strin
 		return ""
 	}
 	ctx.RawArgs = rest
+	ctx.Prefix = prefix
 	return cmd(ctx, strings.Fields(rest))
 }
 
