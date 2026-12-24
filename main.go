@@ -84,6 +84,7 @@ var commands = map[string]handler{
 	"ping":    argsOnly(func([]string) string { return "pong!" }),
 	"weather": argsOnly(weatherCommand),
 	"dig":     argsOnly(digCommand),
+	"digv6":   argsOnly(digv6Command),
 	"whois":   argsOnly(whoisCommand),
 	"stock":   argsOnly(stockCommand),
 	"remind":  remindCommand,
