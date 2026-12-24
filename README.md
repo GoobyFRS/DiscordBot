@@ -6,8 +6,10 @@ Personal Discord Bot built in Golang
 | `g!ping` | `pong!` |
 | `g!weather <zip>` | City, current temp, conditions, today's high/low |
 | `g!dig <domain>` | A records for a domain, like `dig +short` |
+| `g!digv6 <domain>` | AAAA (IPv6) records for a domain |
 | `g!whois <domain>` | Registrar and key dates from WHOIS |
 | `g!stock <ticker>` | Latest price, change and day range for a US stock or ETF |
+| `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
 Weather uses [Zippopotam.us](https://zippopotam.us) and [Open-Meteo](https://open-meteo.com). No API keys needed.

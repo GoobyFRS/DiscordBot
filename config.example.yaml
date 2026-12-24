@@ -19,3 +19,6 @@ user_commands_per_second: 2
 
 # Most pending g!remind reminders per user. 0 = no limit.
 max_reminders_per_user: 10
+
+# Most flips one g!coinflip <n> can run. 1-100.
+max_coinflips: 10
