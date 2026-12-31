@@ -81,12 +81,14 @@ func argsOnly(f func(args []string) string) handler {
 
 // commands maps a command name to its handler. Add new commands here.
 var commands = map[string]handler{
-	"ping":    argsOnly(func([]string) string { return "pong!" }),
-	"weather": argsOnly(weatherCommand),
-	"dig":     argsOnly(digCommand),
-	"whois":   argsOnly(whoisCommand),
-	"stock":   argsOnly(stockCommand),
-	"remind":  remindCommand,
+	"ping":     argsOnly(func([]string) string { return "pong!" }),
+	"weather":  argsOnly(weatherCommand),
+	"dig":      argsOnly(digCommand),
+	"whois":    argsOnly(whoisCommand),
+	"stock":    argsOnly(stockCommand),
+	"remind":   remindCommand,
+	"email":    argsOnly(emailCommand),
+	"sslcheck": argsOnly(sslCheckCommand),
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command
