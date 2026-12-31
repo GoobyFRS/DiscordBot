@@ -12,6 +12,7 @@ Personal Discord Bot built in Golang
 | `g!email <domain>` | Whether the domain allows receiving and sending mail, has DMARC, and is on the Spamhaus spamlist |
 | `g!sslcheck <domain>` | Letter grade (A, B, C, D, F) for the site's TLS certificate, with a short reason |
 | `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
+| `g!roll <die> [n]` | Rolls a d4, d6, d8, d10, d12 or d20 n times (default 1, up to 100); shows each roll and the sum |
 | `g!help` | Lists all commands with their syntax and a link to this repo |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 

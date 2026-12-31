@@ -18,6 +18,7 @@ var helpLines = []string{
 	"%semail <domain> - mail, DMARC and spamlist check",
 	"%ssslcheck <domain> - A-F grade for a TLS certificate",
 	"%scoinflip [n] - flip a coin, or n coins",
+	"%sroll <die> [n] - roll a d4, d6, d8, d10, d12 or d20 n times",
 	"%sremind YYYY-MM-DD at HHMM <message> - set a reminder",
 	"%shelp - show this message",
 }
