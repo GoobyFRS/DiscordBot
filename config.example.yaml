@@ -22,3 +22,20 @@ max_reminders_per_user: 10
 
 # Most flips one g!coinflip <n> can run. 1-100.
 max_coinflips: 10
+
+# Posts new releases and videos to one channel, without pinging anyone.
+announcements:
+  # Channel to post in. Empty = off. The bot needs Send Messages there.
+  channel_id: ""
+  # Minutes between checks, at least 5. GitHub allows 60 requests an hour; each repo uses one per check.
+  check_minutes: 15
+  # Stable releases only, as owner/name.
+  github_repos:
+    - GoobyFRS/GoobyDesk
+    - GoobyFRS/Gooby_RCON
+    - faulkner-re/Falcon-SSM
+    - meshtastic/firmware
+    - meshcore-dev/MeshCore
+  # Full videos only. Channel ID starting with UC, not the @handle. Empty = off.
+  youtube_channel_id: "UC3WtSvJfy2BYydZuRux1rjQ"
+  minecraft_java: true
