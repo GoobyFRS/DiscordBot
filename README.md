@@ -63,3 +63,7 @@ Logs: `journalctl -u discordbot -f`
 
 ## Add a command
 Add an entry to the `commands` map in `main.go`. Wrap handlers that only need their arguments in `argsOnly`; take a `cmdContext` to get the channel, author or timezone.
+
+## License
+
+DiscordBot is source-available under the [MIT License with the Commons Clause](LICENSE). You may use it to run your own bot, change it, and share it for free. You may not sell it, or charge others for hosting or supporting it.
