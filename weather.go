@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
@@ -100,6 +101,11 @@ func getWeather(zip string) (string, error) {
 }
 
 func getJSON(url string, out any) error {
+	return fetch(url, func(r io.Reader) error { return json.NewDecoder(r).Decode(out) })
+}
+
+// fetch GETs url and passes the body of a 200 response to decode.
+func fetch(url string, decode func(io.Reader) error) error {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -117,5 +123,5 @@ func getJSON(url string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status %s", resp.Status)
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	return decode(resp.Body)
 }

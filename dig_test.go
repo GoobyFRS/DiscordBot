@@ -177,3 +177,32 @@ func TestDigRecordCap(t *testing.T) {
 		t.Errorf("reply not closed with code fence: %q", got)
 	}
 }
+
+func TestDigv6(t *testing.T) {
+	orig := lookupIP6
+	t.Cleanup(func() { lookupIP6 = orig })
+
+	var gotName string
+	lookupIP6 = func(_ context.Context, name string) ([]net.IP, error) {
+		gotName = name
+		return []net.IP{net.ParseIP("2606:2800:220:1::1")}, nil
+	}
+	want := "**example.com**\n```\n2606:2800:220:1::1\n```"
+	if got := digv6Command([]string{"Example.com"}); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if gotName != "example.com." {
+		t.Errorf("resolver name = %q", gotName)
+	}
+
+	if got, want := digv6Command(nil), "Please provide a domain name, e.g. `digv6 example.com`."; got != want {
+		t.Errorf("usage = %q, want %q", got, want)
+	}
+
+	lookupIP6 = func(context.Context, string) ([]net.IP, error) {
+		return nil, &net.DNSError{Err: "no such host", IsNotFound: true}
+	}
+	if got, want := digv6Command([]string{"example.com"}), "No AAAA records found for `example.com`."; got != want {
+		t.Errorf("not found = %q, want %q", got, want)
+	}
+}

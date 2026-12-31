@@ -79,6 +79,27 @@ func TestLoadConfigLimits(t *testing.T) {
 	}
 }
 
+func TestLoadConfigMaxCoinflips(t *testing.T) {
+	path := t.TempDir() + "/config.yaml"
+	for yaml, want := range map[string]int{"": 10, "max_coinflips: 50": 50, "max_coinflips: 100": 100} {
+		if err := os.WriteFile(path, []byte("token: x\n"+yaml+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := loadConfig(path)
+		if err != nil || cfg.MaxCoinflips != want {
+			t.Errorf("%q: got %d, err %v, want %d", yaml, cfg.MaxCoinflips, err, want)
+		}
+	}
+	for _, yaml := range []string{"max_coinflips: 0", "max_coinflips: -1", "max_coinflips: 101"} {
+		if err := os.WriteFile(path, []byte("token: x\n"+yaml+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadConfig(path); err == nil {
+			t.Errorf("%q: expected error", yaml)
+		}
+	}
+}
+
 func TestRespondRateLimited(t *testing.T) {
 	l := newRateLimiter(2, time.Second)
 	now := time.Unix(1000, 0)

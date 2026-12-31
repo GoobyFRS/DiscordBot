@@ -20,27 +20,41 @@ var (
 	lookupIP = func(ctx context.Context, name string) ([]net.IP, error) {
 		return net.DefaultResolver.LookupIP(ctx, "ip4", name)
 	}
+	// lookupIP6 is the AAAA counterpart of lookupIP.
+	lookupIP6 = func(ctx context.Context, name string) ([]net.IP, error) {
+		return net.DefaultResolver.LookupIP(ctx, "ip6", name)
+	}
 )
 
 func digCommand(args []string) string {
+	return digRecords(args, "dig", "A", lookupIP)
+}
+
+func digv6Command(args []string) string {
+	return digRecords(args, "digv6", "AAAA", lookupIP6)
+}
+
+// digRecords resolves the single domain in args and formats the addresses.
+// cmd and recordType are used only in messages.
+func digRecords(args []string, cmd, recordType string, lookup func(context.Context, string) ([]net.IP, error)) string {
 	name, ok := parseDomain(args)
 	if !ok {
-		return "Please provide a domain name, e.g. `dig example.com`."
+		return fmt.Sprintf("Please provide a domain name, e.g. `%s example.com`.", cmd)
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	addrs, err := lookupIP(ctx, name+".")
+	addrs, err := lookup(ctx, name+".")
 	var dnsErr *net.DNSError
 	if err != nil {
 		if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
-			return fmt.Sprintf("No A records found for `%s`.", name)
+			return fmt.Sprintf("No %s records found for `%s`.", recordType, name)
 		}
-		log.Printf("dig %s: %v", name, err)
+		log.Printf("%s %s: %v", cmd, name, err)
 		return "DNS lookup failed. Try again later."
 	}
 	if len(addrs) == 0 {
-		return fmt.Sprintf("No A records found for `%s`.", name)
+		return fmt.Sprintf("No %s records found for `%s`.", recordType, name)
 	}
 
 	var lines []string

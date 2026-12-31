@@ -6,10 +6,13 @@ Personal Discord Bot built in Golang
 | `g!ping` | `pong!` |
 | `g!weather <zip>` | City, current temp, conditions, today's high/low |
 | `g!dig <domain>` | A records for a domain, like `dig +short` |
+| `g!digv6 <domain>` | AAAA (IPv6) records for a domain |
 | `g!whois <domain>` | Registrar and key dates from WHOIS |
 | `g!stock <ticker>` | Latest price, change and day range for a US stock or ETF |
 | `g!email <domain>` | Whether the domain allows receiving and sending mail, has DMARC, and is on the Spamhaus spamlist |
 | `g!sslcheck <domain>` | Letter grade (A, B, C, D, F) for the site's TLS certificate, with a short reason |
+| `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
+| `g!help` | Lists all commands with their syntax and a link to this repo |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
 Weather uses [Zippopotam.us](https://zippopotam.us) and [Open-Meteo](https://open-meteo.com). No API keys needed.
@@ -23,6 +26,15 @@ Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and
 `g!email` queries the Spamhaus DBL over DNS. Spamhaus refuses queries from public resolvers such as 8.8.8.8 and 1.1.1.1; the spamlist then shows `Unknown`.
 
 `g!sslcheck` grades: A = 30+ days left, B = 14-29, C = 7-13, D = under 7, F = expired, wrong domain or untrusted.
+
+## Announcements
+The bot can post to one channel when something new comes out. Set `announcements.channel_id` in the config to turn it on. Posts never ping anyone.
+
+- **GitHub:** the latest stable release of each repo in `github_repos`. Prereleases, drafts and bare tags are skipped. Repos that release each component separately, like MeshCore, get one post per version.
+- **YouTube:** new full videos. Shorts and livestreams are skipped.
+- **Minecraft Java Edition:** full releases, not snapshots.
+
+No API keys needed. What has been announced is saved to `announcements.json` in the working directory. The first check of a new source only records what already exists, so old releases aren't posted.
 
 ## Discord setup
 1. Create an app at https://discord.com/developers/applications.
@@ -51,7 +63,7 @@ sudo cp discordbot.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now discordbot
 ```
-Update: `git pull && go build -o discordbot . && sudo systemctl restart discordbot`
+Update: `./easy-build.sh` pulls the latest code, builds it, restarts the service and checks that it stayed up. Run it without `sudo`.
 
 Logs: `journalctl -u discordbot -f`
 

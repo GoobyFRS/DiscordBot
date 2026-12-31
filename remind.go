@@ -140,13 +140,18 @@ func (s *reminderStore) fire(id int64) {
 	}
 }
 
-// save writes the list atomically. It must be called with mu held.
+// save must be called with mu held.
 func (s *reminderStore) save() error {
-	data, err := json.MarshalIndent(s.list, "", "  ")
+	return saveJSON(s.path, s.list)
+}
+
+// saveJSON writes v to path atomically.
+func saveJSON(path string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".reminders-*.json")
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".save-*.json")
 	if err != nil {
 		return err
 	}
@@ -158,7 +163,7 @@ func (s *reminderStore) save() error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), s.path)
+	return os.Rename(tmp.Name(), path)
 }
 
 const remindLayout = "2006-01-02 1504"
