@@ -39,3 +39,6 @@ go.work.sum
 
 # Saved reminders
 /reminders.json
+
+# Saved announcement state
+/announcements.json

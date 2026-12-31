@@ -21,6 +21,15 @@ Each user can run up to `user_commands_per_second` commands (default 2) in any o
 
 Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and need no API key. The API may change or block the bot without notice.
 
+## Announcements
+The bot can post to one channel when something new comes out. Set `announcements.channel_id` in the config to turn it on. Posts never ping anyone.
+
+- **GitHub:** the latest stable release of each repo in `github_repos`. Prereleases, drafts and bare tags are skipped. Repos that release each component separately, like MeshCore, get one post per version.
+- **YouTube:** new full videos. Shorts and livestreams are skipped.
+- **Minecraft Java Edition:** full releases, not snapshots.
+
+No API keys needed. What has been announced is saved to `announcements.json` in the working directory. The first check of a new source only records what already exists, so old releases aren't posted.
+
 ## Discord setup
 1. Create an app at https://discord.com/developers/applications.
 2. **Bot** tab: copy the token and enable **Message Content Intent**.
