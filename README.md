@@ -57,7 +57,7 @@ sudo cp discordbot.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now discordbot
 ```
-Update: `git pull && go build -o discordbot . && sudo systemctl restart discordbot`
+Update: `./easy-build.sh` pulls the latest code, builds it, restarts the service and checks that it stayed up. Run it without `sudo`.
 
 Logs: `journalctl -u discordbot -f`
 
