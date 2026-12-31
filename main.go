@@ -103,7 +103,10 @@ var commands = map[string]handler{
 	"whois":    argsOnly(whoisCommand),
 	"stock":    argsOnly(stockCommand),
 	"remind":   remindCommand,
+	"email":    argsOnly(emailCommand),
+	"sslcheck": argsOnly(sslCheckCommand),
 	"coinflip": coinflipCommand,
+	"roll":     argsOnly(rollCommand),
 	"help":     helpCommand,
 }
 

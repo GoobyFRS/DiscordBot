@@ -9,7 +9,10 @@ Personal Discord Bot built in Golang
 | `g!digv6 <domain>` | AAAA (IPv6) records for a domain |
 | `g!whois <domain>` | Registrar and key dates from WHOIS |
 | `g!stock <ticker>` | Latest price, change and day range for a US stock or ETF |
+| `g!email <domain>` | Whether the domain allows receiving and sending mail, has DMARC, and is on the Spamhaus spamlist |
+| `g!sslcheck <domain>` | Letter grade (A, B, C, D, F) for the site's TLS certificate, with a short reason |
 | `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
+| `g!roll <die> [n]` | Rolls a d4, d6, d8, d10, d12 or d20 n times (default 1, up to 100); shows each roll and the sum |
 | `g!help` | Lists all commands with their syntax and a link to this repo |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
@@ -20,6 +23,10 @@ Reminder times use the `timezone` from config (system zone if unset). Reminders 
 Each user can run up to `user_commands_per_second` commands (default 2) in any one second; the bot ignores the rest without replying.
 
 Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and need no API key. The API may change or block the bot without notice.
+
+`g!email` queries the Spamhaus DBL over DNS. Spamhaus refuses queries from public resolvers such as 8.8.8.8 and 1.1.1.1; the spamlist then shows `Unknown`.
+
+`g!sslcheck` grades: A = 30+ days left, B = 14-29, C = 7-13, D = under 7, F = expired, wrong domain or untrusted.
 
 ## Announcements
 The bot can post to one channel when something new comes out. Set `announcements.channel_id` in the config to turn it on. Posts never ping anyone.
