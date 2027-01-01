@@ -30,6 +30,8 @@ type Config struct {
 	MaxCoinflips int `yaml:"max_coinflips"`
 	// Announcements posts new releases and videos to a channel.
 	Announcements AnnounceConfig `yaml:"announcements"`
+	// Tickets lets users open helpdesk tickets that are saved in GoobyDesk.
+	Tickets TicketConfig `yaml:"tickets"`
 }
 
 // location returns the configured timezone, or the system's local zone if unset.
@@ -42,7 +44,8 @@ func (c Config) location() (*time.Location, error) {
 
 func loadConfig(path string) (Config, error) {
 	cfg := Config{Prefix: "g!", UserCommandsPerSecond: 2, MaxRemindersPerUser: 10, MaxCoinflips: defaultMaxCoinflips,
-		Announcements: AnnounceConfig{CheckMinutes: defaultCheckMinutes}}
+		Announcements: AnnounceConfig{CheckMinutes: defaultCheckMinutes},
+		Tickets:       TicketConfig{MaxOpenPerUser: defaultMaxOpenTickets}}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return cfg, err
@@ -68,6 +71,9 @@ func loadConfig(path string) (Config, error) {
 	if err := cfg.Announcements.validate(); err != nil {
 		return cfg, fmt.Errorf("announcements: %w", err)
 	}
+	if err := cfg.Tickets.validate(); err != nil {
+		return cfg, fmt.Errorf("tickets: %w", err)
+	}
 	if _, err := cfg.location(); err != nil {
 		return cfg, fmt.Errorf("timezone: %w", err)
 	}
@@ -80,7 +86,9 @@ type cmdContext struct {
 	// Prefix is the configured command prefix.
 	Prefix   string
 	AuthorID string
-	Location *time.Location
+	// AuthorRoles are the author's role IDs; empty in direct messages.
+	AuthorRoles []string
+	Location    *time.Location
 	// MaxCoinflips is the configured g!coinflip limit; 0 means the default.
 	MaxCoinflips int
 	// RawArgs is the message text after the command name, whitespace intact.
@@ -96,19 +104,20 @@ func argsOnly(f func(args []string) string) handler {
 
 // commands maps a command name to its handler. Add new commands here.
 var commands = map[string]handler{
-	"ping":     argsOnly(func([]string) string { return "pong!" }),
-	"weather":  argsOnly(weatherCommand),
-	"dig":      argsOnly(digCommand),
-	"digv6":    argsOnly(digv6Command),
-	"whois":    argsOnly(whoisCommand),
-	"stock":    argsOnly(stockCommand),
-	"remind":   remindCommand,
-	"email":    argsOnly(emailCommand),
-	"sslcheck": argsOnly(sslCheckCommand),
-	"coinflip": coinflipCommand,
-	"roll":     argsOnly(rollCommand),
-	"birdfact": argsOnly(birdFactCommand),
-	"help":     helpCommand,
+	"ping":        argsOnly(func([]string) string { return "pong!" }),
+	"weather":     argsOnly(weatherCommand),
+	"dig":         argsOnly(digCommand),
+	"digv6":       argsOnly(digv6Command),
+	"whois":       argsOnly(whoisCommand),
+	"stock":       argsOnly(stockCommand),
+	"remind":      remindCommand,
+	"email":       argsOnly(emailCommand),
+	"sslcheck":    argsOnly(sslCheckCommand),
+	"coinflip":    coinflipCommand,
+	"roll":        argsOnly(rollCommand),
+	"birdfact":    argsOnly(birdFactCommand),
+	"ticketpanel": ticketPanelCommand,
+	"help":        helpCommand,
 }
 
 // respond returns the reply for a message, or "" if it isn't a known command
@@ -136,6 +145,7 @@ func main() {
 	configPath := flag.String("config", "config.yaml", "path to config file")
 	remindersPath := flag.String("reminders", "reminders.json", "path to saved reminders")
 	announcementsPath := flag.String("announcements", "announcements.json", "path to saved announcement state")
+	ticketsPath := flag.String("tickets", "tickets.json", "path to saved open tickets")
 	flag.Parse()
 
 	cfg, err := loadConfig(*configPath)
@@ -174,6 +184,9 @@ func main() {
 			return
 		}
 		ctx := cmdContext{ChannelID: m.ChannelID, AuthorID: m.Author.ID, Location: loc, MaxCoinflips: cfg.MaxCoinflips}
+		if m.Member != nil {
+			ctx.AuthorRoles = m.Member.Roles
+		}
 		if reply := respond(cfg.Prefix, m.Content, ctx, limiter); reply != "" {
 			// Replies never ping anyone, even if they echo user text.
 			_, err := s.ChannelMessageSendComplex(m.ChannelID, &discordgo.MessageSend{
@@ -185,6 +198,17 @@ func main() {
 			}
 		}
 	})
+
+	if cfg.Tickets.ChannelID != "" {
+		tickets, err = openTicketDesk(*ticketsPath, cfg.Tickets, session)
+		if err != nil {
+			log.Fatalf("loading tickets: %v", err)
+		}
+		// Thread deletions are only sent with the Guilds intent.
+		session.Identify.Intents |= discordgo.IntentsGuilds
+		session.AddHandler(tickets.handleInteraction)
+		session.AddHandler(tickets.handleThreadDelete)
+	}
 
 	if err := session.Open(); err != nil {
 		log.Fatalf("connecting to Discord: %v", err)
@@ -204,6 +228,10 @@ func main() {
 			log.Fatalf("loading announcements: %v", err)
 		}
 		go a.run(time.Duration(ac.CheckMinutes) * time.Minute)
+	}
+
+	if tickets != nil {
+		go tickets.run(ticketPollInterval)
 	}
 
 	log.Printf("bot running, prefix %q", cfg.Prefix)

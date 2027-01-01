@@ -14,6 +14,7 @@ Personal Discord Bot built in Golang
 | `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
 | `g!roll <die> [n]` | Rolls a d4, d6, d8, d10, d12 or d20 n times (default 1, up to 100); shows each roll and the sum |
 | `g!birdfact` | A random bird fact from `birdfacts.txt` |
+| `g!ticketpanel` | Posts the **Open Ticket** button in the support channel (support staff only) |
 | `g!help` | Lists all commands with their syntax and a link to this repo |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
@@ -39,6 +40,21 @@ The bot can post to one channel when something new comes out. Set `announcements
 - **Minecraft Java Edition:** full releases, not snapshots.
 
 No API keys needed. What has been announced is saved to `announcements.json` in the working directory. The first check of a new source only records what already exists, so old releases aren't posted.
+
+## Tickets
+Users can open helpdesk tickets from a button. Each ticket gets a private thread and is saved in [GoobyDesk](https://github.com/GoobyFRS/GoobyDesk). Set `tickets.channel_id` in the config to turn it on.
+
+1. In GoobyDesk, create an account for the bot with the ITSM technician role, and create an API key on its profile page. Keys last at most 365 days, so plan to replace it. Don't use an admin's key.
+2. In the support channel, give the bot `View Channel`, `Send Messages`, `Embed Links`, `Create Private Threads`, `Send Messages in Threads` and `Manage Threads`.
+3. Let the bot mention the staff role, which adds staff to each thread: turn on "Allow anyone to @mention this role". Discord may not add everyone if the role is large, so also give staff `Manage Threads` in the channel; they can then see every ticket thread.
+4. Fill in `tickets` in the config and restart the bot.
+5. As staff, run `g!ticketpanel`.
+
+Staff can **Claim** and **Close** tickets in the thread. The bot checks GoobyDesk every minute, posts status changes, and locks the thread when the ticket is closed there. Claiming or closing in Discord does not change GoobyDesk.
+
+If GoobyDesk is down, the thread still opens and staff get a button to send the ticket again. Worknotes are never posted to Discord. GoobyDesk doesn't get the user's email address, so they only get updates in Discord.
+
+Open tickets are saved to `tickets.json` in the working directory.
 
 ## Discord setup
 1. Create an app at https://discord.com/developers/applications.
