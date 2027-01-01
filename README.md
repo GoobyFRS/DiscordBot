@@ -13,6 +13,7 @@ Personal Discord Bot built in Golang
 | `g!sslcheck <domain>` | Letter grade (A, B, C, D, F) for the site's TLS certificate, with a short reason |
 | `g!coinflip [n]` | `Heads (1)` or `Tails (0)`; with `n`, flips n times and shows a tally (n up to `max_coinflips`, default 10) |
 | `g!roll <die> [n]` | Rolls a d4, d6, d8, d10, d12 or d20 n times (default 1, up to 100); shows each roll and the sum |
+| `g!birdfact` | A random bird fact from `birdfacts.txt` |
 | `g!help` | Lists all commands with their syntax and a link to this repo |
 | `g!remind YYYY-MM-DD at HHMM <message>` | Pings you in the same channel at that time (24-hour clock) |
 
@@ -27,6 +28,8 @@ Stock prices come from Yahoo Finance's unofficial chart API, may be delayed, and
 `g!email` queries the Spamhaus DBL over DNS. Spamhaus refuses queries from public resolvers such as 8.8.8.8 and 1.1.1.1; the spamlist then shows `Unknown`.
 
 `g!sslcheck` grades: A = 30+ days left, B = 14-29, C = 7-13, D = under 7, F = expired, wrong domain or untrusted.
+
+Bird facts live in `birdfacts.txt`, one per line; blank lines are ignored. They are built into the binary, so rebuild after editing.
 
 ## Announcements
 The bot can post to one channel when something new comes out. Set `announcements.channel_id` in the config to turn it on. Posts never ping anyone.
