@@ -42,15 +42,22 @@ The bot can post to one channel when something new comes out. Set `announcements
 No API keys needed. What has been announced is saved to `announcements.json` in the working directory. The first check of a new source only records what already exists, so old releases aren't posted.
 
 ## Tickets
+Needs GoobyDesk v1.1.57 or newer.
+
 Users can open helpdesk tickets from a button. Each ticket gets a private thread and is saved in [GoobyDesk](https://github.com/GoobyFRS/GoobyDesk). Set `tickets.channel_id` in the config to turn it on.
 
 1. In GoobyDesk, create an account for the bot with the ITSM technician role, and create an API key on its profile page. Keys last at most 365 days, so plan to replace it. Don't use an admin's key.
-2. In the support channel, give the bot `View Channel`, `Send Messages`, `Embed Links`, `Create Private Threads`, `Send Messages in Threads` and `Manage Threads`.
+2. In the support channel, give the bot `View Channel`, `Send Messages`, `Embed Links`, `Read Message History`, `Create Private Threads`, `Send Messages in Threads` and `Manage Threads`.
 3. Let the bot mention the staff role, which adds staff to each thread: turn on "Allow anyone to @mention this role". Discord may not add everyone if the role is large, so also give staff `Manage Threads` in the channel; they can then see every ticket thread.
-4. Fill in `tickets` in the config and restart the bot.
+4. Fill in `tickets` in the config, including each technician's GoobyDesk username, and restart the bot.
 5. As staff, run `g!ticketpanel`.
 
-Staff can **Claim** and **Close** tickets in the thread. The bot checks GoobyDesk every minute, posts status changes, and locks the thread when the ticket is closed there. Claiming or closing in Discord does not change GoobyDesk.
+In the thread, staff can:
+
+- **Claim** a ticket, which assigns it to them in GoobyDesk.
+- **Close** a ticket, which copies the conversation to GoobyDesk as worknotes, closes it there, and locks the thread. Files are listed by name only.
+
+The bot checks GoobyDesk every minute and posts status changes. When a ticket is closed there, the bot copies the conversation and locks the thread.
 
 If GoobyDesk is down, the thread still opens and staff get a button to send the ticket again. Worknotes are never posted to Discord. GoobyDesk doesn't get the user's email address, so they only get updates in Discord.
 

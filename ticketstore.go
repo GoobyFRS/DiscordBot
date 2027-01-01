@@ -13,14 +13,18 @@ import (
 // ticket links a Discord thread to a GoobyDesk ticket. Only open tickets are kept.
 type ticket struct {
 	ThreadID string `json:"thread_id"`
+	GuildID  string `json:"guild_id"`
 	UserID   string `json:"user_id"`
 	// Number is the GoobyDesk ticket number, or "" if GoobyDesk doesn't have it yet.
 	Number string `json:"number,omitempty"`
 	// Status is the last GoobyDesk status posted in the thread.
-	Status    string     `json:"status,omitempty"`
-	ClaimedBy string     `json:"claimed_by,omitempty"`
-	OpenedAt  time.Time  `json:"opened_at"`
-	Request   deskTicket `json:"request"`
+	Status    string `json:"status,omitempty"`
+	ClaimedBy string `json:"claimed_by,omitempty"`
+	// SavedThrough is the last message already copied to GoobyDesk, so a
+	// repeated close doesn't copy it twice.
+	SavedThrough string     `json:"saved_through,omitempty"`
+	OpenedAt     time.Time  `json:"opened_at"`
+	Request      deskTicket `json:"request"`
 }
 
 // ticketStore keeps open tickets in memory and in a JSON file.

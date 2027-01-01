@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -24,6 +25,8 @@ type fakeDiscord struct {
 	calls []string
 	// fail maps a "METHOD path" prefix to a Discord error code to return.
 	fail map[string]int
+	// messages is the thread's history, oldest first.
+	messages []*discordgo.Message
 }
 
 func (f *fakeDiscord) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -39,6 +42,17 @@ func (f *fakeDiscord) RoundTrip(r *http.Request) (*http.Response, error) {
 	text := strings.NewReplacer(`\u003c`, "<", `\u003e`, ">", `\u0026`, "&").Replace(string(body))
 	f.calls = append(f.calls, call+" "+text)
 	status, reply := 200, `{"id":"thread1"}`
+	if r.Method == "GET" && strings.HasSuffix(path, "/messages") {
+		page := []*discordgo.Message{}
+		for _, m := range f.messages {
+			if m.ID > r.URL.Query().Get("after") && len(page) < 100 {
+				page = append(page, m)
+			}
+		}
+		slices.Reverse(page)
+		data, _ := json.Marshal(page)
+		reply = string(data)
+	}
 	for prefix, code := range f.fail {
 		if strings.HasPrefix(call, prefix) {
 			status, reply = 403, fmt.Sprintf(`{"code":%d,"message":"no"}`, code)
@@ -72,6 +86,10 @@ type fakeDesk struct {
 	code    int // if set, every request gets this status
 	status  string
 	created []map[string]string
+	// writes records notes, assignments and status changes as "action value".
+	writes []string
+	// failOn is an action that gets an error.
+	failOn string
 }
 
 func (f *fakeDesk) set(code int, status string) {
@@ -95,6 +113,19 @@ func (f *fakeDesk) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	reply := map[string]any{"ticket": map[string]any{"ticket_number": "TKT-2027-0001", "ticket_status": f.status,
 		"ticket_worknotes": []any{map[string]string{"note": "SECRET"}}}}
+	if action, ok := strings.CutPrefix(r.URL.Path, "/mcp-api/v1/tickets/TKT-2027-0001/"); ok && r.Method == "POST" {
+		if action == f.failOn {
+			w.WriteHeader(500)
+			return
+		}
+		var body map[string]string
+		json.NewDecoder(r.Body).Decode(&body)
+		for _, value := range body {
+			f.writes = append(f.writes, action+" "+value)
+		}
+		json.NewEncoder(w).Encode(reply)
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
 	case "POST /mcp-api/v1/tickets":
 		var body map[string]string
@@ -121,7 +152,8 @@ func newTestDesk(t *testing.T) (*ticketDesk, *fakeDiscord, *fakeDesk) {
 	}
 	session.Client = &http.Client{Transport: discord}
 	d, err := openTicketDesk(filepath.Join(t.TempDir(), "tickets.json"), TicketConfig{
-		ChannelID: "support", StaffRoleID: "staff", MaxOpenPerUser: 1, GoobyDeskURL: server.URL, GoobyDeskAPIKey: testKey}, session)
+		ChannelID: "support", StaffRoleID: "staff", MaxOpenPerUser: 1, GoobyDeskURL: server.URL, GoobyDeskAPIKey: testKey,
+		Technicians: map[string]string{"s1": "alice"}}, session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,9 +207,13 @@ func TestTicketOpenFlow(t *testing.T) {
 	wantCall(t, discord, "PATCH /channels/thread1", "TKT-2027-0001 Printer jam")
 
 	want := map[string]string{"ticket_subject": "Printer jam", "ticket_body": "It is\nstuck @everyone", "requestor_name": "Nick",
-		"ticket_impact": "low", "ticket_urgency": "high", "request_type": "Request"}
+		"ticket_impact": "low", "ticket_urgency": "high", "request_type": "Request", "ticket_source": "discord"}
 	if len(desk.created) != 1 || fmt.Sprint(desk.created[0]) != fmt.Sprint(want) {
 		t.Errorf("created %v, want one %v", desk.created, want)
+	}
+
+	if fmt.Sprint(desk.writes) != "[notes Opened in Discord by user ID u1: https://discord.com/channels/g/thread1]" {
+		t.Errorf("writes = %q", desk.writes)
 	}
 
 	// The open ticket survives a restart and counts toward the limit.
@@ -239,9 +275,11 @@ func TestTicketRetry(t *testing.T) {
 }
 
 func TestTicketClaimAndClose(t *testing.T) {
-	d, discord, _ := newTestDesk(t)
+	d, discord, desk := newTestDesk(t)
 	submitForm(t, d, "u1", "Printer jam", "It is stuck")
 	discord.reset()
+	desk.writes = nil
+	discord.messages = []*discordgo.Message{chat("1", "bob", "hello"), chat("2", "amy", "hi")}
 	for _, id := range []string{ticketClaimID, ticketCloseID} {
 		click(t, d, "thread1", "u1", "", id)
 	}
@@ -253,7 +291,7 @@ func TestTicketClaimAndClose(t *testing.T) {
 
 	discord.fail["PATCH /channels/thread1"] = 50013
 	click(t, d, "thread1", "s1", "staff", ticketCloseID)
-	wantCall(t, discord, "Could not close")
+	wantCall(t, discord, "Could not close the thread")
 	if len(d.store.all()) != 1 {
 		t.Fatal("ticket forgotten though closing failed")
 	}
@@ -265,6 +303,90 @@ func TestTicketClaimAndClose(t *testing.T) {
 	}
 	click(t, d, "thread1", "s1", "staff", ticketCloseID)
 	wantCall(t, discord, ticketGone)
+	// Closing twice copied the conversation once.
+	want := []string{"assign alice", "notes " + transcriptHeader + "[2027-01-02 03:04] bob: hello\n[2027-01-02 03:04] amy: hi\n", "status Closed", "status Closed"}
+	if !slices.Equal(desk.writes, want) {
+		t.Errorf("writes = %q, want %q", desk.writes, want)
+	}
+}
+
+func TestTicketCloseNeedsGoobyDesk(t *testing.T) {
+	for _, action := range []string{"notes", "status"} {
+		d, discord, desk := newTestDesk(t)
+		submitForm(t, d, "u1", "Printer jam", "It is stuck")
+		discord.messages = []*discordgo.Message{chat("1", "bob", "hello")}
+		desk.failOn = action
+		click(t, d, "thread1", "s1", "staff", ticketCloseID)
+		wantCall(t, discord, "still open")
+		if len(d.store.all()) != 1 || len(discord.find(`"locked":true`)) != 0 {
+			t.Errorf("%s failed but the thread was closed", action)
+		}
+	}
+	// A ticket deleted in GoobyDesk can still be closed.
+	d, discord, desk := newTestDesk(t)
+	submitForm(t, d, "u1", "Printer jam", "It is stuck")
+	desk.set(404, "")
+	click(t, d, "thread1", "s1", "staff", ticketCloseID)
+	wantCall(t, discord, `"archived":true`)
+}
+
+func TestTicketClaimWithoutUsername(t *testing.T) {
+	d, discord, _ := newTestDesk(t)
+	submitForm(t, d, "u1", "Printer jam", "It is stuck")
+	click(t, d, "thread1", "s2", "staff", ticketClaimID)
+	wantCall(t, discord, "<@s2> claimed")
+	wantCall(t, discord, "was not assigned in GoobyDesk", `"flags":64`)
+}
+
+func TestTicketClaimBeforeRetry(t *testing.T) {
+	d, _, desk := newTestDesk(t)
+	desk.set(400, "open")
+	submitForm(t, d, "u1", "Printer jam", "It is stuck")
+	click(t, d, "thread1", "s1", "staff", ticketClaimID)
+	desk.set(0, "open")
+	click(t, d, "thread1", "s1", "staff", ticketRetryID)
+	if !slices.Contains(desk.writes, "assign alice") {
+		t.Errorf("writes = %q", desk.writes)
+	}
+}
+
+// chat returns a message as Discord sends it.
+func chat(id, user, text string) *discordgo.Message {
+	return &discordgo.Message{ID: id, Author: &discordgo.User{Username: user}, Content: text,
+		Timestamp: time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)}
+}
+
+func TestTranscript(t *testing.T) {
+	d, discord, _ := newTestDesk(t)
+	for n := range 250 {
+		discord.messages = append(discord.messages, chat(fmt.Sprintf("%03d", n+1), "bob", strings.Repeat("é", 100)))
+	}
+	discord.messages[1].Author.Bot = true
+	discord.messages[2].Type = discordgo.MessageTypeChannelPinnedMessage
+	discord.messages[3].Content = strings.Repeat("x", 9000)
+	discord.messages[4].Content = ""
+	discord.messages[4].Attachments = []*discordgo.MessageAttachment{{Filename: "log.txt", URL: "https://secret.example"}}
+	messages, err := d.threadMessages("thread1", "")
+	if err != nil || len(messages) != 250 || messages[0].ID != "001" || messages[249].ID != "250" {
+		t.Fatalf("got %d messages, err %v", len(messages), err)
+	}
+	notes := transcriptNotes(messages)
+	all := ""
+	for _, n := range notes {
+		if got := len([]rune(n.text)); got > deskNoteMax {
+			t.Errorf("note is %d characters", got)
+		}
+		all += n.text
+	}
+	if got := strings.Count(all, "] bob: "); got != 248 {
+		t.Errorf("got %d messages in notes, want 248", got)
+	}
+	if !strings.Contains(all, "[file: log.txt]") || strings.Contains(all, "secret.example") {
+		t.Error("attachment should be listed by name only")
+	}
+	if last := notes[len(notes)-1].lastID; last != "250" {
+		t.Errorf("lastID = %q", last)
+	}
 }
 
 func TestTicketPoll(t *testing.T) {
@@ -299,9 +421,13 @@ func TestTicketPoll(t *testing.T) {
 	discord.reset()
 	quiet("deletion already posted")
 
+	discord.messages = []*discordgo.Message{chat("1", "bob", "bye")}
 	desk.set(0, "Closed")
 	d.poll()
 	wantCall(t, discord, "was closed in GoobyDesk")
+	if !strings.HasSuffix(desk.writes[len(desk.writes)-1], "bob: bye\n") {
+		t.Errorf("writes = %q", desk.writes)
+	}
 	wantCall(t, discord, `"archived":true`)
 	if len(d.store.all()) != 0 {
 		t.Error("closed ticket is still saved")
@@ -316,6 +442,16 @@ func TestTicketThreadDeleted(t *testing.T) {
 	d.poll()
 	if d.store.full("u1") {
 		t.Error("ticket with a deleted thread still counts")
+	}
+
+	// The same when the ticket was closed in GoobyDesk.
+	d, discord, desk = newTestDesk(t)
+	submitForm(t, d, "u1", "Printer jam", "It is stuck")
+	discord.fail["GET /channels/thread1/messages"] = discordgo.ErrCodeUnknownChannel
+	desk.set(0, "Closed")
+	d.poll()
+	if d.store.full("u1") {
+		t.Error("closed ticket with a deleted thread still counts")
 	}
 }
 
@@ -381,6 +517,8 @@ func TestTicketConfig(t *testing.T) {
 		strings.Replace(good, "https:", "http:", 1):                                   false,
 		strings.Replace(good, "staff_role_id: '2', ", "", 1):                          false,
 		strings.Replace(good, testKey, "nope", 1):                                     false,
+		good + ", technicians: {'1': 'alice'}":                                        true,
+		good + ", technicians: {'1': 'a b'}":                                          false,
 		good + ", max_open_per_user: -1":                                              false,
 	}
 	for fields, valid := range tests {

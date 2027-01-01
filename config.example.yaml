@@ -52,3 +52,6 @@ tickets:
   goobydesk_url: "https://goobydesk.example.com"
   # API key of a dedicated GoobyDesk account with the ITSM technician role.
   goobydesk_api_key: ""
+  # Lets Claim assign the GoobyDesk ticket. Discord user ID: GoobyDesk username.
+  # Example: technicians: {"123456789012345678": "alice"}
+  technicians: {}

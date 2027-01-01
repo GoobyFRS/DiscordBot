@@ -55,6 +55,8 @@ type TicketConfig struct {
 	MaxOpenPerUser  int    `yaml:"max_open_per_user"`
 	GoobyDeskURL    string `yaml:"goobydesk_url"`
 	GoobyDeskAPIKey string `yaml:"goobydesk_api_key"`
+	// Technicians maps Discord user IDs to GoobyDesk usernames.
+	Technicians map[string]string `yaml:"technicians"`
 }
 
 func (c TicketConfig) validate() error {
@@ -72,6 +74,11 @@ func (c TicketConfig) validate() error {
 	}
 	if !deskKeyPattern.MatchString(c.GoobyDeskAPIKey) {
 		return errors.New("goobydesk_api_key is missing or malformed")
+	}
+	for userID, username := range c.Technicians {
+		if !deskUserPattern.MatchString(username) {
+			return fmt.Errorf("technicians: %q is not a GoobyDesk username (Discord user %s)", username, userID)
+		}
 	}
 	return nil
 }
@@ -108,7 +115,7 @@ func ticketPanelCommand(ctx cmdContext, _ []string) string {
 		return "Only support staff can post the ticket panel."
 	}
 	_, err := tickets.session.ChannelMessageSendComplex(tickets.cfg.ChannelID, &discordgo.MessageSend{
-		Content: "**Need help?**\nOpen a ticket to talk to support in a private thread.",
+		Content: "**Need help?**\nOpen a ticket to talk to support in a private thread. The conversation is saved with your ticket.",
 		Components: []discordgo.MessageComponent{buttonRow(
 			discordgo.Button{Label: "Open Ticket", Style: discordgo.PrimaryButton, CustomID: ticketOpenID})},
 	})
@@ -263,6 +270,7 @@ func (d *ticketDesk) submit(i *discordgo.Interaction, urgency string, values map
 		Impact:        "low",
 		Urgency:       urgency,
 		RequestType:   "Request",
+		Source:        "discord",
 	}
 	if len([]rune(request.Subject)) < ticketSubjectMin || len([]rune(request.Body)) < ticketBodyMin {
 		d.whisper(i, "The subject and description each need at least 4 letters or numbers.")
@@ -283,7 +291,7 @@ func (d *ticketDesk) submit(i *discordgo.Interaction, urgency string, values map
 		answer(d.limitMessage())
 		return
 	}
-	threadID, err := d.openThread(userID, request)
+	threadID, err := d.openThread(i.GuildID, userID, request)
 	d.store.release(userID)
 	if err != nil {
 		log.Printf("opening ticket thread: %v", err)
@@ -299,7 +307,7 @@ func (d *ticketDesk) submit(i *discordgo.Interaction, urgency string, values map
 }
 
 // openThread creates and saves a private thread, and adds the user and staff to it.
-func (d *ticketDesk) openThread(userID string, request deskTicket) (string, error) {
+func (d *ticketDesk) openThread(guildID, userID string, request deskTicket) (string, error) {
 	thread, err := d.session.ThreadStartComplex(d.cfg.ChannelID, &discordgo.ThreadStart{
 		Name: request.Subject, Type: discordgo.ChannelTypeGuildPrivateThread, AutoArchiveDuration: ticketArchiveMinutes})
 	if err != nil {
@@ -315,7 +323,7 @@ func (d *ticketDesk) openThread(userID string, request deskTicket) (string, erro
 		}
 		return "", err
 	}
-	if err := d.store.add(ticket{ThreadID: thread.ID, UserID: userID, OpenedAt: time.Now().UTC(), Request: request}); err != nil {
+	if err := d.store.add(ticket{ThreadID: thread.ID, GuildID: guildID, UserID: userID, OpenedAt: time.Now().UTC(), Request: request}); err != nil {
 		return abandon(err)
 	}
 	if err := d.session.ThreadMemberAdd(thread.ID, userID); err != nil {
@@ -375,6 +383,15 @@ func (d *ticketDesk) sendToDesk(threadID string) {
 	}
 	d.saved(d.store.update(threadID, func(t *ticket) { t.Number, t.Status = record.Number, record.Status }))
 	d.post(threadID, fmt.Sprintf("Saved in GoobyDesk as **%s**.", record.Number))
+	link := fmt.Sprintf("Opened in Discord by user ID %s: https://discord.com/channels/%s/%s", t.UserID, t.GuildID, threadID)
+	if err := d.desk.addNote(record.Number, link); err != nil {
+		log.Printf("adding Discord link to %s: %v", record.Number, err)
+	}
+	if t.ClaimedBy != "" { // claimed before GoobyDesk had the ticket
+		if text := d.assign(record.Number, t.ClaimedBy); text != "" {
+			d.post(threadID, text)
+		}
+	}
 	if _, err := d.session.ChannelEdit(threadID, &discordgo.ChannelEdit{Name: record.Number + " " + t.Request.Subject}); err != nil {
 		log.Printf("renaming ticket thread %s: %v", threadID, err)
 	}
@@ -415,6 +432,22 @@ func (d *ticketDesk) claim(t ticket, staffID string) string {
 	}
 	d.saved(d.store.update(t.ThreadID, func(t *ticket) { t.ClaimedBy = staffID }))
 	d.post(t.ThreadID, fmt.Sprintf("<@%s> claimed this ticket.", staffID))
+	if t.Number == "" || t.Status == ticketDeleted {
+		return ""
+	}
+	return d.assign(t.Number, staffID)
+}
+
+// assign gives a GoobyDesk ticket to a staff member. It returns "" or what went wrong.
+func (d *ticketDesk) assign(number, staffID string) string {
+	username := d.cfg.Technicians[staffID]
+	if username == "" {
+		return fmt.Sprintf("%s was not assigned in GoobyDesk, because <@%s> has no GoobyDesk username in my config.", number, staffID)
+	}
+	if err := d.desk.assign(number, username); err != nil {
+		log.Printf("assigning %s: %v", number, err)
+		return fmt.Sprintf("Could not assign %s in GoobyDesk. Assign it there instead.", number)
+	}
 	return ""
 }
 
@@ -427,10 +460,17 @@ func (d *ticketDesk) retry(t ticket, _ string) string {
 }
 
 func (d *ticketDesk) close(t ticket, staffID string) string {
-	text := fmt.Sprintf("<@%s> closed this ticket.", staffID)
-	if t.Number != "" && t.Status != ticketDeleted {
-		text += fmt.Sprintf(" Staff: close **%s** in GoobyDesk too.", t.Number)
+	if t.Number != "" {
+		err := d.saveTranscript(t)
+		if err == nil {
+			err = d.desk.closeTicket(t.Number)
+		}
+		if err != nil && !errors.Is(err, errDeskNotFound) { // a deleted ticket has nothing to close
+			log.Printf("closing %s: %v", t.Number, err)
+			return fmt.Sprintf("Could not save the conversation and close %s in GoobyDesk, so this ticket is still open. Try again soon.", t.Number)
+		}
 	}
+	text := fmt.Sprintf("<@%s> closed this ticket.", staffID)
 	if err := d.closeThread(t.ThreadID, text); err != nil {
 		return "Could not close the thread. Check that I have the Manage Threads permission."
 	}
@@ -514,6 +554,13 @@ func (d *ticketDesk) syncStatus(threadID string) {
 	}
 	if strings.EqualFold(record.Status, "closed") {
 		// On failure the ticket stays saved, so the next check tries again.
+		if err := d.saveTranscript(t); err != nil && !errors.Is(err, errDeskNotFound) {
+			if d.forgetIfMissing(threadID, err) {
+				return
+			}
+			log.Printf("saving conversation to %s: %v", t.Number, err)
+			return
+		}
 		_ = d.closeThread(threadID, fmt.Sprintf("**%s** was closed in GoobyDesk.", t.Number))
 		return
 	}

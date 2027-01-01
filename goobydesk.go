@@ -20,6 +20,7 @@ const (
 	// GoobyDesk sends email and notifications before it answers writes.
 	deskWriteTimeout = 60 * time.Second
 	deskMaxResponse  = 4 << 20
+	deskNoteMax      = 8000 // characters
 )
 
 var (
@@ -28,6 +29,7 @@ var (
 	errDeskUnclear = errors.New("GoobyDesk did not confirm the request")
 
 	deskKeyPattern    = regexp.MustCompile(`^gdk_[0-9a-f]{12}_[A-Za-z0-9_-]{43}$`)
+	deskUserPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{3,32}$`)
 	deskNumberPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`)
 )
 
@@ -39,6 +41,7 @@ type deskTicket struct {
 	Impact        string `json:"ticket_impact"`
 	Urgency       string `json:"ticket_urgency"`
 	RequestType   string `json:"request_type"`
+	Source        string `json:"ticket_source"`
 }
 
 // deskRecord is the part of a saved ticket the bot uses. Worknotes are left out
@@ -96,6 +99,23 @@ func (c *deskClient) getTicket(number string) (deskRecord, error) {
 		err = errors.New("GoobyDesk returned an unexpected response")
 	}
 	return r, err
+}
+
+// addNote appends a worknote, which only GoobyDesk staff can read.
+func (c *deskClient) addNote(number, note string) error {
+	_, err := c.do(http.MethodPost, "/tickets/"+url.PathEscape(number)+"/notes", map[string]string{"note": note}, http.StatusOK)
+	return err
+}
+
+// closeTicket closes a ticket. Closing it again is harmless.
+func (c *deskClient) closeTicket(number string) error {
+	_, err := c.do(http.MethodPost, "/tickets/"+url.PathEscape(number)+"/status", map[string]string{"status": "Closed"}, http.StatusOK)
+	return err
+}
+
+func (c *deskClient) assign(number, username string) error {
+	_, err := c.do(http.MethodPost, "/tickets/"+url.PathEscape(number)+"/assign", map[string]string{"assignee": username}, http.StatusOK)
+	return err
 }
 
 // do sends one request and returns the ticket in the reply. Errors never
