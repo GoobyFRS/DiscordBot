@@ -21,6 +21,7 @@ var helpLines = []string{
 	"%sroll <die> [n] - roll a d4, d6, d8, d10, d12 or d20 n times",
 	"%sbirdfact - random bird fact",
 	"%sremind YYYY-MM-DD at HHMM <message> - set a reminder",
+	"%sticketpanel - post the Open Ticket button (support staff only)",
 	"%shelp - show this message",
 }
 

@@ -39,3 +39,19 @@ announcements:
   # Full videos only. Channel ID starting with UC, not the @handle. Empty = off.
   youtube_channel_id: "UC3WtSvJfy2BYydZuRux1rjQ"
   minecraft_java: true
+
+# Helpdesk tickets in private threads, saved in GoobyDesk. See "Tickets" in README.md.
+tickets:
+  # Text channel for the Open Ticket button and ticket threads. Empty = off.
+  channel_id: ""
+  # Role that can claim and close tickets.
+  staff_role_id: ""
+  # Most open tickets per user. 0 = no limit.
+  max_open_per_user: 3
+  # Must use https unless GoobyDesk runs on this machine.
+  goobydesk_url: "https://goobydesk.example.com"
+  # API key of a dedicated GoobyDesk account with the ITSM technician role.
+  goobydesk_api_key: ""
+  # Lets Claim assign the GoobyDesk ticket. Discord user ID: GoobyDesk username.
+  # Example: technicians: {"123456789012345678": "alice"}
+  technicians: {}
