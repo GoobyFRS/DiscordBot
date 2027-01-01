@@ -107,6 +107,7 @@ var commands = map[string]handler{
 	"sslcheck": argsOnly(sslCheckCommand),
 	"coinflip": coinflipCommand,
 	"roll":     argsOnly(rollCommand),
+	"birdfact": argsOnly(birdFactCommand),
 	"help":     helpCommand,
 }
 
